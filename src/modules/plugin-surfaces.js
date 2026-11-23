@@ -206,11 +206,23 @@ export function deviceSurfaceUrl(href, apiOrigin) {
 }
 
 /** A device page as the overlay frames it: `embed=1` and the skin's theme, like a plugin's `ui` page. */
-export function embeddedPageUrl(href, theme) {
+export function embeddedPageUrl(href, theme, lang = null) {
     const url = new URL(href);
     url.searchParams.set('embed', '1');
     url.searchParams.set('theme', theme === 'light' ? 'light' : 'dark');
+    if (lang) url.searchParams.set('lang', lang);
     return url.href;
+}
+
+/** A button per device surface with a valid href, labelled by the plugin, else by its role ("Settings" for settings). */
+export function deviceSurfaceLinks(surfaces, apiOrigin) {
+    if (!Array.isArray(surfaces)) return [];
+    return surfaces.flatMap(surface => {
+        const href = deviceSurfaceUrl(surface?.href, apiOrigin);
+        const role = typeof surface?.role === 'string' ? surface.role.trim() : '';
+        const label = (typeof surface?.label === 'string' && surface.label.trim()) || (role === 'settings' ? 'Settings' : role);
+        return href && label ? [{ href, label }] : [];
+    });
 }
 
 // The size an overlay asked for with `streamline:size`, held to what the overlay may

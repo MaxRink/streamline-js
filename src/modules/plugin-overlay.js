@@ -66,7 +66,7 @@ export function openPluginOverlay(plugin, action, pageUrl, { context = null, ...
 
 export function openPageOverlay(href, title, hooks = {}) {
     if (closeCurrent) return;
-    showOverlay(embeddedPageUrl(href, overlayTheme()), href, { ...hooks, title, requireReady: false });
+    showOverlay(embeddedPageUrl(href, overlayTheme(), languageTag(getCurrentLanguage())), href, { ...hooks, title, requireReady: false });
 }
 
 function showOverlay(src, pageUrl, {

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { STRIP_BAR_MAX, stripLayout, STRIP_COLUMNS, stripReading, stripDotLevel, stripBarFraction, STRIP_MAX_CELLS, scaleDoseWeight, scaleDoseFor, fitOverlaySize, parseNumpadInput, fitNumpadValue, yieldForRatio, doseForRatio, parseSkinAnswer, skinPlugins, callableEndpoint, liveEndpoint, pushWants, createPushCoalescer, RESERVED_ENDPOINTS, MAX_SURFACES,
-    nextStepSize, resolveStepSize, formatStepSize, deviceSurfaceUrl, embeddedPageUrl, pickScreensaverPanel, applyPlacements, placementKey, placementOptions, slotOwners } from '../src/modules/plugin-surfaces.js';
+    nextStepSize, resolveStepSize, formatStepSize, deviceSurfaceUrl, deviceSurfaceLinks, embeddedPageUrl, pickScreensaverPanel, applyPlacements, placementKey, placementOptions, slotOwners } from '../src/modules/plugin-surfaces.js';
 
 const ok = surfaces => parseSkinAnswer({ version: 1, surfaces }).surfaces;
 
@@ -959,6 +959,8 @@ test('embeddedPageUrl: a device page is framed with embed=1 and the skin theme, 
         'http://tablet:8080/api/v1/plugins/grinder/settings?theme=dark&embed=1');
     assert.equal(embeddedPageUrl('http://tablet:8080/api/v1/plugins/grinder/settings', 'sepia'),
         'http://tablet:8080/api/v1/plugins/grinder/settings?embed=1&theme=dark');
+    assert.equal(embeddedPageUrl('http://tablet:8080/api/v1/plugins/grinder/settings', 'light', 'de'),
+        'http://tablet:8080/api/v1/plugins/grinder/settings?embed=1&theme=light&lang=de');
 });
 
 test('shot-strip: layout row keeps order and drops columns; goal:false and end:true parse', () => {
@@ -1084,4 +1086,21 @@ test('pushWants: a show-shot list is cleaned, capped and has to hold the shot (#
     for (const bad of [undefined, 'a', {}, [], ['b']]) assert.equal(wants(bad), undefined);
     assert.deepEqual(pushWants({ what: 'show-shot', shotIds: [] }), { skin: false, workflow: false, endShotList: true });
     assert.deepEqual(pushWants({ what: 'show-shot', shotId: '', shotIds: [] }), { skin: true, workflow: true });
+});
+
+test('deviceSurfaceLinks: a button per valid surface, labelled by the plugin, else by its role', () => {
+    const api = 'http://tablet:8080';
+    assert.deepEqual(deviceSurfaceLinks([
+        { id: 'settings', role: 'settings', href: '/api/v1/plugins/skale/device-settings?ui=1&deviceId=s1' },
+        { id: 'diag', role: 'diagnostics', label: 'Skale diagnostics', href: '/api/v1/plugins/skale/diag?ui=1' },
+        { id: 'raw', role: 'diagnostics', label: '  ', href: '/api/v1/plugins/skale/raw' },
+        { id: 'evil', role: 'settings', href: 'https://evil.example/api/v1/plugins/skale/device-settings' },
+        { id: 'nolabel', href: '/api/v1/plugins/skale/x' },
+        null,
+    ], api), [
+        { href: 'http://tablet:8080/api/v1/plugins/skale/device-settings?ui=1&deviceId=s1', label: 'Settings' },
+        { href: 'http://tablet:8080/api/v1/plugins/skale/diag?ui=1', label: 'Skale diagnostics' },
+        { href: 'http://tablet:8080/api/v1/plugins/skale/raw', label: 'diagnostics' },
+    ]);
+    for (const none of [undefined, null, {}, 'settings', []]) assert.deepEqual(deviceSurfaceLinks(none, api), [], String(none));
 });

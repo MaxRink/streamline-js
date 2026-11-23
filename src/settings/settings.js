@@ -47,6 +47,7 @@ import { createScaleInfoLifecycle, getScaleDeviceSetting, hasSkaleUsbSetting,
          shouldInvalidateScaleInfoAfterWrite, primaryConnectedScale, scalePowerModeOptions,
          displayedScalePowerMode, displayedScaleBattery } from './scale-device-details.js';
 import { parseSkinAnswer, deviceSurfaceLinks, deviceSurfaceUrl } from '../modules/plugin-surfaces.js';
+import { openPageOverlay, closePluginOverlay } from '../modules/plugin-overlay.js';
 import { FEEDBACK_AREAS, FEEDBACK_DEFAULT_AREA, buildFeedbackDescription } from './feedback-report.js';
 import { TOUCH_SOUND_KEY, isTouchSoundEnabled, playTouchSound } from '../modules/touch-sound.js';
 import { timeNav } from '../modules/perf-probe.js';
@@ -7016,20 +7017,15 @@ function bindPluginSurfaces(cardEl, plugin) {
     let links = pluginSurfaceLinks(plugin, apiOrigin());
     paintPluginSurfaces(cardEl, links, false);
 
-    cardEl.addEventListener('click', async event => {
+    cardEl.addEventListener('click', event => {
         const button = event.target.closest?.('[data-surface]');
         if (!button || !cardEl.contains(button)) return;
         const href = deviceSurfaceUrl(button.dataset.surface, apiOrigin());
         if (!href) return;
         const redraw = button.dataset.surfaceRole !== 'diagnostics';
-        try {
-            const { openPageOverlay } = await import('../modules/plugin-overlay.js');
-            openPageOverlay(href, button.dataset.label, {
-                afterClose: () => { if (redraw && activeSettingsCategory) updateSettingsContentArea(activeSettingsCategory); },
-            });
-        } catch (error) {
-            logger.warn(`Plugin page could not open for ${plugin.id}:`, error);
-        }
+        openPageOverlay(href, button.dataset.label, {
+            afterClose: () => { if (redraw && activeSettingsCategory) updateSettingsContentArea(activeSettingsCategory); },
+        });
     });
 
     (async () => {
@@ -10142,6 +10138,7 @@ export function cleanupSettings() {
     maintenanceCleanup?.();
     maintenanceCleanup = null;
     stopScaleBatteries();
+    closePluginOverlay();
 }
 
 /**
@@ -10253,8 +10250,7 @@ function renderDeviceListFromCache() {
         settingsCache.rea?.preferredMachineId || '', 'preferredMachineId');
     renderDeviceList('bluetooth-scale-devices-container', scales, 'Scale',
         settingsCache.rea?.preferredScaleId || '', 'preferredScaleId');
-    const connectedScale = scales.find(device => device.state === 'connected' && device.available !== false);
-    refreshScaleInfo(connectedScale?.id || null);
+    refreshScaleInfo(primaryConnectedScale(scales)?.id || null);
     syncScalePowerModeGroup();
     syncScanButtons();
 }
@@ -10884,6 +10880,12 @@ function renderSingleDeviceList(devices, preferredId = '', settingKey = '', type
         const lastConnectedBadge = isLastConnected
             ? `<span class="text-[20px] font-bold px-[16px] py-[6px] rounded-full bg-[var(--button-primary-bg)] text-white" data-i18n-key="Last connected">${getTranslation('Last connected')}</span>`
             : '';
+        const surfaceButtons = type === 'Scale' && isConnected
+            ? deviceSurfaceLinks(deviceInfo.surfaces, apiOrigin()).map(({ href, label }) =>
+                `<button type="button" data-surface="${escapeHtml(href)}" data-label="${escapeHtml(getTranslation(label))}" aria-haspopup="dialog"
+                         class="border-2 border-[var(--mimoja-blue-v2)] text-[var(--mimoja-blue-v2)] hover:bg-[var(--button-primary-bg)] hover:text-white h-[62px] px-[28px] rounded-[67.5px] text-[24px] font-bold transition-colors duration-200 inline-flex items-center"
+                         onclick="window.openDeviceSurface(this)">${escapeHtml(getTranslation(label))}</button>`).join('')
+            : '';
 
         const dotClass = isConnected ? 'bg-green-500'
             : isUnavailable ? 'bg-amber-500/40'
@@ -10925,6 +10927,7 @@ function renderSingleDeviceList(devices, preferredId = '', settingKey = '', type
                     ${batteryBadge}
                     ${usbBadge}
                     ${lastConnectedBadge}
+                    ${surfaceButtons}
                     ${settingKey ? `
                     <div class="flex flex-col items-center gap-[4px]">
                         <span class="text-[20px] text-[var(--text-primary)] opacity-50" data-i18n-key="Preferred">Preferred</span>
@@ -10952,6 +10955,13 @@ function renderSingleDeviceList(devices, preferredId = '', settingKey = '', type
 
     return deviceItems;
 }
+
+const apiOrigin = () => new URL(API_BASE_URL, window.location.href).origin;
+
+window.openDeviceSurface = function(button) {
+    const href = deviceSurfaceUrl(button.dataset.surface, apiOrigin());
+    if (href) openPageOverlay(href, button.dataset.label);
+};
 
 window.openScaleDeviceSettings = function(deviceId) {
     const device = deviceStateCache.devices.find(item => item.id === deviceId);
