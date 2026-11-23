@@ -64,9 +64,9 @@ export function openPluginOverlay(plugin, action, pageUrl, { context = null, ...
     showOverlay(src, pageUrl, { ...hooks, plugin, action, title: plugin.name || plugin.id, requireReady: true });
 }
 
-export function openPageOverlay(href, title) {
+export function openPageOverlay(href, title, hooks = {}) {
     if (closeCurrent) return;
-    showOverlay(embeddedPageUrl(href, overlayTheme()), href, { title, requireReady: false });
+    showOverlay(embeddedPageUrl(href, overlayTheme()), href, { ...hooks, title, requireReady: false });
 }
 
 function showOverlay(src, pageUrl, {
