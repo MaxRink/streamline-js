@@ -28,7 +28,7 @@ The Grind tile is a recipe value (remembered per profile). The grinder has its o
 
 What each plugin offers is up to its author. Skins up to v0.2.46 had their own **Follow Grinder** and **Send Grind** switches; they are gone and their saved values are ignored.
 
-One thing the skin does on its own: the tile's - / + uses the connected grinder's declared step (`controls.grindSetting.step` of a settable grinder).
+One thing the skin does on its own: while the recipe names no grind, the tile shows the connected grinder's own reading, marked **Grinder**, instead of a dash. The reading is shown, not saved: the recipe keeps no grind until you set one or the plugin follows. Text readings such as `827 ddValueDum` are shown as reported. With a read-only grinder, the tile hides - / + while its reading is on the tile; they return when the recipe has a grind or the grinder disconnects. The tile's - / + uses the connected grinder's declared step (`controls.grindSetting.step` of a settable grinder).
 
 The Grinder page also opens the plugin's own settings and diagnostics pages when the plugin offers them, in the plugin overlay (`plugin-overlay.js`) with its close button (a tap outside it or Escape closes it too). The page must allow the skin to frame it (see below); it gets `embed=1` and `theme=light|dark` like a plugin's `ui` page, but needs none of the overlay's `streamline:` messages, and the dialog stays up however long the page takes. **Open anyway** under the frame opens the page in place of the skin for a page that refuses to be framed (the kiosk then leaves the skin).
 

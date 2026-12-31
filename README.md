@@ -702,6 +702,12 @@ behind the blocked-start behaviour described in §8.
 plugin — with none installed the page says so and offers **Search**. Whether the **Grind** tile follows
 the grinder, or sets it, is the plugin's choice: look in the plugin's own settings.
 
+Whatever the plugin's switches say, a recipe that names no grind shows the connected grinder's own
+reading on the tile, marked **Grinder**, so a grinder the skin cannot set is never a blank tile. It is
+shown, not saved. With a grinder the skin cannot set, the tile hides −/+ while its reading is on the
+tile; they return when the recipe has a grind, the grinder accepts settings, or it disconnects. Text
+readings such as `827 ddValueDum` are shown as they are, and −/+ start only from a plain number.
+
 ![Grinder settings, with no grinder plugin installed](docs/media/grinder-settings.jpg)
 
 See [docs/grinders.md](docs/grinders.md) for the plugin side. Writing a grinder plugin? It has the

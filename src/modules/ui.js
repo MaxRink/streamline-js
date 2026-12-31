@@ -31,6 +31,7 @@ import { getSupportedLanguages, getCurrentLanguage, setLanguage, getTranslation,
 import { getTotalTime as getShotTotalTime } from './shotData.js';
 import { formatTemp, fromDisplayTemp, displayStepToCelsius, boundToDisplay, getTempUnit } from './units.js';
 import { stepValue, formatGrind, formatRatio } from './value-format.js';
+import { grindStepperHidden, grindTileDisplay, parseDeviceNumber } from './grinder-reading.js';
 import { targetWeightProfilePatch, brewTempProfilePatch } from './brew-temp.js';
 import { resolveStepSize, yieldForRatio, doseForRatio } from './plugin-surfaces.js';
 import { clampSetValue } from './plugin-surfaces.js';
@@ -498,12 +499,18 @@ export function activeStepSize(field) {
 // A plugin `step` resolving true once the stored write has settled.
 export async function applyPluginStepAsync(field, by) {
     const parse = field === 'grinderSetting' ? Number : parseFloat;
-    const current = parse(document.getElementById(STEP_VALUE_IDS[field])?.textContent);
-    if (isNaN(current) || !Number.isFinite(by)) return false;
+    const valueEl = document.getElementById(STEP_VALUE_IDS[field]);
+    const current = parse(valueEl?.textContent);
+    if (isNaN(current) || !Number.isFinite(by) || valueEl?.hasAttribute('data-reading-only')) return false;
     return applyPluginSetAsync(field, current + by);
 }
 
 export function updateGrindValue(newValue) {
+    workflowGrind = newValue;
+    document.getElementById('grind-value')?.style.removeProperty('font-size');
+    document.getElementById('grind-value')?.removeAttribute('data-reading-only');
+    showGrindSource(false);
+    showGrindStepper(false);
     const workflowUpdate = {
         context: {
             grinderSetting: parseFloat(newValue).toFixed(2)
@@ -831,7 +838,7 @@ function setupValueAdjuster(minusBtnId, plusBtnId, valueElId, step, min, formatt
     minusBtn.addEventListener('click', (e) => {
         flashPlusMinusButton(e.currentTarget);
         const valueEl = document.getElementById(valueElId);
-        if (!valueEl) return;
+        if (!valueEl || valueEl.hasAttribute('data-reading-only')) return;
         let currentValue = parse(valueEl.textContent);
         const lo = getMin();
         if (currentValue > lo) {
@@ -845,7 +852,7 @@ function setupValueAdjuster(minusBtnId, plusBtnId, valueElId, step, min, formatt
     plusBtn.addEventListener('click', (e) => {
         flashPlusMinusButton(e.currentTarget);
         const valueEl = document.getElementById(valueElId);
-        if (!valueEl) return;
+        if (!valueEl || valueEl.hasAttribute('data-reading-only')) return;
         let currentValue = parse(valueEl.textContent);
         if (!Number.isFinite(currentValue)) return;
         currentValue = stepValue(currentValue, getStep(), 1);
@@ -3948,14 +3955,54 @@ export function updateFlushDisplay(duration) {
     syncPresetHighlight(document.getElementById('flush-presets'), t => t === target);
 }
 
+let grinderReading = null;
+let workflowGrind = null;
+let grinderReadOnly = false;
+
+function showGrindStepper(fromGrinder) {
+    const hidden = grindStepperHidden({ readOnlyGrinder: grinderReadOnly, reading: grinderReading, fromGrinder });
+    for (const id of ['grind-minus', 'grind-plus']) {
+        const button = document.getElementById(id);
+        if (button) button.style.visibility = hidden ? 'hidden' : '';
+    }
+}
+
+function showGrindSource(fromGrinder) {
+    const valueEl = document.getElementById('grind-value');
+    const sourceEl = document.getElementById('grind-source');
+    if (sourceEl) sourceEl.hidden = !fromGrinder;
+    if (fromGrinder) valueEl?.setAttribute('aria-describedby', 'grind-source');
+    else valueEl?.removeAttribute('aria-describedby');
+}
+
 export function updateGrindDisplay(grinderData) {
     const grindValueEl = document.getElementById('grind-value');
     // Support both new context format (grinderData.grinderSetting) and legacy format (grinderData.setting)
     // Prefer grinderSetting over setting (context takes precedence)
-    const grindValue = grinderData?.grinderSetting ?? grinderData?.setting;
-    if (grindValueEl && grindValue !== undefined) {
-        grindValueEl.textContent = formatGrind(grindValue) || '—';
-    }
+    workflowGrind = grinderData?.grinderSetting ?? grinderData?.setting ?? null;
+    if (!grindValueEl) return;
+    const { text, fromGrinder } = grindTileDisplay(workflowGrind, grinderReading);
+    grindValueEl.textContent = text;
+    grindValueEl.toggleAttribute('data-reading-only', fromGrinder && parseDeviceNumber(grinderReading) === null);
+    if (fromGrinder) fitTextToWidth(grindValueEl);
+    else grindValueEl.style.fontSize = '';
+    showGrindSource(fromGrinder);
+    showGrindStepper(fromGrinder);
+}
+
+/** Whether the connected grinder is read-only; it decides whether the tile hides its -/+. */
+export function setGrinderAuthority({ readOnly }) {
+    grinderReadOnly = !!readOnly;
+    updateGrindDisplay({ grinderSetting: workflowGrind });
+}
+
+/** The connected grinder's own setting text, or null. The tile shows it while the workflow names no grind. */
+export function setGrinderReading(text) {
+    const next = typeof text === 'string' ? text : null;
+    if (next === grinderReading) return;
+    grinderReading = next;
+    if (Number.isFinite(parseFloat(workflowGrind))) showGrindStepper(false);
+    else updateGrindDisplay({ grinderSetting: workflowGrind });
 }
 
 export function updateDoseInDisplay(doseInValue) {

@@ -215,17 +215,34 @@ export async function getGrinderDevices() {
     return Array.isArray(devices) ? devices.filter(device => device?.type === 'grinder') : [];
 }
 
-/** GET /grinder/info -> { deviceId, capabilities, observations?, controls?, surfaces? }, or null. */
+/**
+ * GET /grinder/info -> { deviceId, capabilities, observations?, controls?, surfaces? }; null when
+ * Decaid says no grinder is connected (503), undefined when it could not be asked.
+ */
 export async function getGrinderInfo() {
     return dedupedGet('grinder/info', async () => {
         try {
             const response = await fetch(`${API_BASE_URL}/grinder/info`);
-            return response.ok ? await response.json() : null;
+            if (response.ok) return await response.json();
+            return response.status === 503 ? null : undefined;
         } catch (error) {
             logger.debug('Grinder info unavailable:', error);
-            return null;
+            return undefined;
         }
     });
+}
+
+/**
+ * ws/v1/grinder/snapshot. The socket stays open and silent while no grinder is
+ * connected and sends the current snapshot on every (re)connect. Returns { close }.
+ */
+export function connectGrinderSnapshot(onSnapshot, onOpen = null) {
+    const socket = new ReconnectingWebSocket(`${WS_PROTOCOL}//${reaHostname}:${REA_PORT}/ws/v1/grinder/snapshot`, [], { ...RECONNECT_POLICY.background });
+    socket.onopen = () => { if (onOpen) onOpen(); };
+    socket.onmessage = (event) => {
+        try { onSnapshot(JSON.parse(event.data)); } catch (error) { logger.warn('Bad grinder snapshot:', error); }
+    };
+    return { close: () => socket.close() };
 }
 
 /** PUT /devices/disconnect. Throws when Decaid refuses. */
