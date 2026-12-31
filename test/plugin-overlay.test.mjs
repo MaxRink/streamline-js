@@ -127,6 +127,32 @@ function harness({ theme = 'dark' } = {}) {
 
 const HREF = 'http://decaid.local:8080/api/v1/plugins/grinder.reaplugin/diagnostics?ui=1&deviceId=grinder-1';
 const FRAME_ORIGIN = 'http://decaid.local:8080';
+const mainCss = readFileSync(new URL('../src/css/main.css', import.meta.url), 'utf8');
+
+test('the overlay background token is defined in both themes, never the undefined --bg', () => {
+    const raw = readFileSync(new URL('../src/modules/plugin-overlay.js', import.meta.url), 'utf8');
+    assert.doesNotMatch(raw, /var\(--bg(?![a-z-])/, 'the undefined --bg token is not used');
+    assert.equal((raw.match(/var\(--bgmain-color,#fff\)/g) ?? []).length, 2, 'dialog and grace background use --bgmain-color');
+    const block = selector => [...mainCss.matchAll(new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([\\s\\S]*?)\\n\\}`, 'g'))]
+        .map(m => m[1]).join('\n');
+    const token = source => { const m = source.match(/--bgmain-color\s*:\s*([^;]+);/); return m?.[1].trim().toUpperCase(); };
+    assert.equal(token(block(':root')), '#FFFFFF', '--bgmain-color is the light skin background');
+    assert.equal(token(block("[data-theme='dark']")), '#101217', '--bgmain-color follows the dark theme');
+});
+
+test('page overlay uses the skin background token in both light and dark themes', () => {
+    for (const theme of ['light', 'dark']) {
+        const h = harness({ theme });
+        h.api.openPageOverlay(HREF, 'Settings');
+        const dialog = h.dialog(), frame = h.frame();
+        assert.equal(dialog.style.background, 'var(--bgmain-color,#fff)', `${theme}: the dialog background follows the skin token`);
+        assert.match(frame.src, new RegExp(`[?&]theme=${theme}(?:&|$)`), `${theme}: the page is told the theme`);
+        assert.equal(frame.style.background, '#fff', `${theme}: a plain page starts on the white canvas`);
+        h.message({ type: 'streamline:ready' });
+        assert.equal(frame.style.background, 'transparent', `${theme}: an embedded page reveals the skin background`);
+        h.api.closePluginOverlay();
+    }
+});
 
 test('page overlay opens the page embedded, themed and focused on its Close button', () => {
     const h = harness();

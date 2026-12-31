@@ -77,6 +77,33 @@ test('the five-minute probe cache starts when the probe answered, not when it st
     assert.equal(posts.length, 2, 'asked again at five minutes after the answer');
 });
 
+test('concurrent probe calls while the first is in flight share one POST', async () => {
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    const { api, posts, clock } = createApi({ probeGate: () => gate });
+    const first = api.probePluginManagement();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(posts.length, 1, 'the first probe has reached the host and is waiting');
+    const second = api.probePluginManagement();
+    const third = api.probePluginManagement();
+    assert.equal(second, first, 'a concurrent call joins the in-flight promise');
+    assert.equal(third, first);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(posts.length, 1, 'no duplicate probe POST while the first is gated');
+    clock.now = 2 * 60 * 1000;
+    release();
+    assert.equal(await first, 400);
+    assert.equal(await second, 400);
+    assert.equal(await third, 400);
+    assert.equal(posts.length, 1);
+    clock.now = 6 * 60 * 1000 + 59 * 1000 + 999;
+    await api.probePluginManagement();
+    assert.equal(posts.length, 1, 'the answer was cached from its completion time');
+    clock.now = 7 * 60 * 1000;
+    await api.probePluginManagement();
+    assert.equal(posts.length, 2, 'the TTL expires five minutes after the answer');
+});
+
 test('a probe that could not reach the host is not remembered', async () => {
     const { api, posts } = createApi({ unreachable: true });
     assert.equal(await api.probePluginManagement(), null);

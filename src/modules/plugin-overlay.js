@@ -91,7 +91,7 @@ function showOverlay(src, pageUrl, {
     // scaling.js lift the canvas behind it by the frame's whole height.
     dialog.dataset.keyboardFit = '1';
     const full = action.size === 'full';
-    dialog.style.cssText = `width:${full ? '100vw' : 'min(1100px,94vw)'};height:${full ? '100vh' : 'min(760px,90vh)'};max-width:none;max-height:none;padding:0;border:0;border-radius:${full ? 0 : 16}px;overflow:hidden;background:var(--bg,#fff);`;
+    dialog.style.cssText = `width:${full ? '100vw' : 'min(1100px,94vw)'};height:${full ? '100vh' : 'min(760px,90vh)'};max-width:none;max-height:none;padding:0;border:0;border-radius:${full ? 0 : 16}px;overflow:hidden;background:var(--bgmain-color,#fff);`;
     const frame = document.createElement('iframe');
     // Scripts and forms run in the plugin's own origin; the frame cannot navigate the skin.
     frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms');
@@ -177,7 +177,7 @@ function showOverlay(src, pageUrl, {
             clearTimeout(timer);
             if (!revealed && !graceTimer) {
                 graceTimer = setTimeout(() => {
-                    dialog.style.background = 'var(--bg,#fff)'; // no size came: today's default window
+                    dialog.style.background = 'var(--bgmain-color,#fff)'; // no size came: today's default window
                     reveal();
                 }, OVERLAY_FIT_GRACE_MS);
             }

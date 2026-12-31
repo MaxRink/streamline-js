@@ -3087,8 +3087,12 @@ export async function setPluginSettings(pluginId, settings) {
 const PLUGIN_MANAGEMENT_PROBE_TTL_MS = 5 * 60 * 1000;
 let pluginManagementProbe = null;
 let pluginManagementProbeAt = 0;
+let pluginManagementProbePending = null;
 
 export function probePluginManagement() {
+    // Calls made while the probe is in flight share that one request, even
+    // though its timestamp is not set until the answer arrives.
+    if (pluginManagementProbePending) return pluginManagementProbePending;
     if (pluginManagementProbe && Date.now() - pluginManagementProbeAt < PLUGIN_MANAGEMENT_PROBE_TTL_MS) {
         return pluginManagementProbe;
     }
@@ -3107,8 +3111,12 @@ export function probePluginManagement() {
             if (Number.isInteger(status)) pluginManagementProbeAt = Date.now();
             else if (pluginManagementProbe === probe) pluginManagementProbe = null;
             return status;
+        })
+        .finally(() => {
+            if (pluginManagementProbePending === probe) pluginManagementProbePending = null;
         });
     pluginManagementProbe = probe;
+    pluginManagementProbePending = probe;
     return probe;
 }
 
