@@ -16,12 +16,16 @@
 // the dashboard re-reads its surfaces and the workflow when the overlay closes
 // and offers the skin's numpad to the page; the settings page does neither.
 //
-// openPageOverlay shows a page that speaks none of this protocol (a device
-// plugin's settings or diagnostics page, Settings > Connections > Grinder): no
-// ready handshake, so the dialog stays up, and an "Open anyway" line under the
-// frame opens the page in place of the skin. The page must send its own CSP
-// `frame-ancestors`, or the default `X-Frame-Options: SAMEORIGIN` of Decaid's
-// dart:io server refuses the frame, which the skin cannot detect.
+// openPageOverlay shows a device plugin's settings or diagnostics page (Settings
+// > Extensions, Scale, Connections > Grinder). It does not wait for a ready
+// handshake, so the dialog stays up for a page that never sends one, and an
+// "Open anyway" line under the frame opens the page in place of the skin. A
+// page that does post `streamline:ready` (such as the plugin-ui kit) gets the
+// skin's theme background instead of the white canvas; one that posts
+// `streamline:close` closes the dialog. Messages are accepted only from that
+// frame and its own origin. The page must send its own CSP `frame-ancestors`,
+// or the default `X-Frame-Options: SAMEORIGIN` of Decaid's dart:io server
+// refuses the frame, which the skin cannot detect.
 
 import { API_BASE_URL } from './api.js';
 import { logger } from './logger.js';
@@ -77,7 +81,9 @@ function showOverlay(src, pageUrl, {
     onClose = null,
     afterClose = null,
     openNumpad = null,
+    findOpener = null,
 }) {
+    const opener = document.activeElement;
     const dialog = document.createElement('dialog');
     dialog.dataset.agentId = plugin ? `plugin-overlay:${plugin.id}` : 'plugin-overlay:page';
     // The dialog sits in the top layer, sized in vh, so it shrinks with the soft
@@ -91,7 +97,7 @@ function showOverlay(src, pageUrl, {
     frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms');
     frame.src = src;
     frame.title = title;
-    frame.style.cssText = `display:block;width:100%;height:${requireReady ? '100%' : `calc(100% - ${HINT_HEIGHT})`};border:0;`;
+    frame.style.cssText = `display:block;width:100%;height:${requireReady ? '100%' : `calc(100% - ${HINT_HEIGHT})`};border:0;${requireReady ? '' : 'background:#fff;'}`;
     dialog.appendChild(frame);
     if (!requireReady) dialog.appendChild(openAnywayLine(pageUrl));
     const closeButton = document.createElement('button');
@@ -140,6 +146,12 @@ function showOverlay(src, pageUrl, {
         // The page may have changed the workflow; on the dashboard the tiles
         // read it again. A caller with nothing to repaint passes no hook.
         afterClose?.();
+        // Return focus to the opener; when a caller re-rendered it, findOpener
+        // points at the replacement button.
+        if (!fallback) {
+            const target = opener?.isConnected ? opener : findOpener?.();
+            target?.focus?.();
+        }
     };
     // `closeOnShot`: tell the page, then close, so a plugin page never covers a shot.
     const onShotStart = () => {
@@ -151,9 +163,17 @@ function showOverlay(src, pageUrl, {
     };
     if (action.closeOnShot) document.addEventListener('streamline:espresso-start', onShotStart);
     const onMessage = event => {
-        if (event.source !== frame.contentWindow) return;
+        // Only messages from the frame this overlay opened, while it is on the
+        // origin it was opened for, may drive it.
+        if (event.source !== frame.contentWindow || event.origin !== frameOrigin) return;
         const type = event.data?.type;
         if (type === 'streamline:ready') {
+            if (!requireReady) {
+                // A page that speaks the kit protocol draws on the skin's theme
+                // background; any other page keeps the white canvas.
+                frame.style.background = 'transparent';
+                return;
+            }
             clearTimeout(timer);
             if (!revealed && !graceTimer) {
                 graceTimer = setTimeout(() => {
@@ -163,11 +183,12 @@ function showOverlay(src, pageUrl, {
             }
         }
         else if (type === 'streamline:close') finish();
+        else if (!requireReady) return;
         else if (type === 'streamline:size') {
             // The page says how big its content is: the dialog fits it, so a small form is
             // a small dialog over the dashboard. The page draws its own card; the dialog is
             // transparent from here on. Sizes are held to the default dialog's limits.
-            if (event.origin !== frameOrigin || full) return;
+            if (full) return;
             const fitted = fitOverlaySize(event.data?.width, event.data?.height, window.innerWidth, window.innerHeight);
             if (!fitted) return;
             dialog.style.width = `${fitted.width}px`;
@@ -182,7 +203,6 @@ function showOverlay(src, pageUrl, {
             // Only the page the overlay opened (not one the frame navigated to), only
             // right after a tap, and not again straight after a cancel: a page must not
             // be able to hold the numpad over the close button.
-            if (event.origin !== frameOrigin) return;
             const reply = value => frame.contentWindow?.postMessage(
                 { type: 'streamline:numpad-result', id: ['string', 'number'].includes(typeof event.data?.id) ? event.data.id : null, value }, frameOrigin);
             const input = parseNumpadInput(event.data);
@@ -197,7 +217,7 @@ function showOverlay(src, pageUrl, {
         }
     };
     closeCurrent = () => finish();
-    if (requireReady) window.addEventListener('message', onMessage);
+    window.addEventListener('message', onMessage);
     dialog.addEventListener('close', finish);
     closeButton.addEventListener('click', finish);
     // A tap on the backdrop lands on the dialog itself, never on the frame.

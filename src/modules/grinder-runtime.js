@@ -11,7 +11,12 @@ let refreshes = 0;
 function syncReadingSocket() {
     if (!info) { socket?.close(); socket = null; return; }
     if (socket) return;
-    socket = connectGrinderSnapshot(snapshot => setGrinderReading(deviceSetting(snapshot)));
+    socket = connectGrinderSnapshot(
+        snapshot => setGrinderReading(deviceSetting(snapshot)),
+        // Every (re)open is also a fresh chance to learn the grinder's info: a
+        // snapshot may report a device that changed while the socket was down.
+        () => refreshGrinder(),
+    );
 }
 
 // The Grind tile's -/+ step follows the connected grinder, and a read-only grinder's

@@ -15,8 +15,11 @@ test('parseDeviceNumber: bare numbers only, never a number with a unit', () => {
     assert.equal(parseDeviceNumber(' 5.2 '), 5.2);
     assert.equal(parseDeviceNumber('83'), 83);
     assert.equal(parseDeviceNumber('827 ddValueDum'), null);
+    assert.equal(parseDeviceNumber('3 B'), null);
     assert.equal(parseDeviceNumber('12.5 mm'), null);
     assert.equal(parseDeviceNumber('espresso/A'), null);
+    assert.equal(parseDeviceNumber('5A'), null);
+    assert.equal(parseDeviceNumber('1e3'), null);
     assert.equal(parseDeviceNumber(''), null);
     assert.equal(parseDeviceNumber(7), null);
 });
@@ -24,6 +27,8 @@ test('parseDeviceNumber: bare numbers only, never a number with a unit', () => {
 test('readingText: the reading as the grinder reports it, trimmed', () => {
     assert.equal(readingText(' 827 ddValueDum '), '827 ddValueDum');
     assert.equal(readingText(' 5.25 '), '5.25');
+    assert.equal(readingText('83'), '83');
+    assert.equal(readingText(' espresso/A '), 'espresso/A');
     assert.equal(readingText('   '), null);
     assert.equal(readingText(null), null);
 });

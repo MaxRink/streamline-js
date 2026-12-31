@@ -82,7 +82,7 @@ The page URL gets `ui=1`, `surface=<id>`, `embed=1`, `theme=light|dark` and
 `lang=<code>`. A page that posts `streamline:ready` to its parent (the
 [plugin-ui kit](plugin-ui/README.md) does) is shown on the skin's theme
 background, so keep its `body` transparent when embedded. Any other page gets a
-white canvas. A page can close the dialog by posting `streamline:close`.
+white canvas. A page can close the dialog by posting `streamline:close`; messages are accepted only from the framed page on its own origin, and closing returns focus to the button that opened it.
 
 **Needs setup.** For a setup page, Streamline reads
 `GET /api/v1/plugins/<id>/<setup endpoint>?status=1`. A JSON answer with a

@@ -7022,9 +7022,11 @@ function bindPluginSurfaces(cardEl, plugin) {
         if (!button || !cardEl.contains(button)) return;
         const href = deviceSurfaceUrl(button.dataset.surface, apiOrigin());
         if (!href) return;
+        const surface = button.dataset.surface;
         const redraw = button.dataset.surfaceRole !== 'diagnostics';
         openPageOverlay(href, button.dataset.label, {
             afterClose: () => { if (redraw && activeSettingsCategory) updateSettingsContentArea(activeSettingsCategory); },
+            findOpener: () => [...document.querySelectorAll('[data-surface]')].find(el => el.dataset.surface === surface),
         });
     });
 

@@ -18,13 +18,14 @@ const E64 = 'mahlkoenig-e64.reaplugin';
 const PROBE_KEY = '__streamline_probe__';
 const settingRejected = key => JSON.stringify({ error: `Setting "${key}" not defined in plugin manifest` });
 
-function createApi({ probeStatus = 400, saveStatus = 200, saveBody = '{}', unreachable = false } = {}) {
+function createApi({ probeStatus = 400, saveStatus = 200, saveBody = '{}', unreachable = false, probeGate = null } = {}) {
     const clock = { now: 0 };
     const posts = [];
     const fetch = async (url, init) => {
         if (unreachable) { posts.push(url); throw new TypeError('Failed to fetch'); }
         posts.push({ url, body: JSON.parse(init.body) });
         const isProbe = PROBE_KEY in JSON.parse(init.body);
+        if (isProbe && probeGate) await probeGate();
         const status = isProbe ? probeStatus : saveStatus;
         return { ok: status < 400, status, text: async () => (isProbe ? settingRejected(PROBE_KEY) : saveBody) };
     };
@@ -56,6 +57,24 @@ test('opening plugin pages one after another reuses the probe instead of posting
     clock.now = 5 * 60 * 1000;
     await api.probePluginManagement();
     assert.equal(posts.length, 2);
+});
+
+test('the five-minute probe cache starts when the probe answered, not when it started', async () => {
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    const { api, posts, clock } = createApi({ probeGate: () => gate });
+    const pending = api.probePluginManagement();
+    await new Promise(resolve => setImmediate(resolve));
+    clock.now = 4 * 60 * 1000;
+    release();
+    assert.equal(await pending, 400);
+    assert.equal(posts.length, 1);
+    clock.now = 9 * 60 * 1000 - 1;
+    assert.equal(await api.probePluginManagement(), 400);
+    assert.equal(posts.length, 1, 'still remembered just before five minutes after the answer');
+    clock.now = 9 * 60 * 1000;
+    await api.probePluginManagement();
+    assert.equal(posts.length, 2, 'asked again at five minutes after the answer');
 });
 
 test('a probe that could not reach the host is not remembered', async () => {

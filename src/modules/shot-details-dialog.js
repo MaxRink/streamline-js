@@ -1,10 +1,10 @@
 // The Shot details dialog: a list of rows from shot-details.js, plus rows that arrive later
-// (the dial-in plugin's answer). Shares the surface dialog's frame and close behaviour.
+// (the dial-in plugin's answer). Uses a native top-layer <dialog> and its own stylesheet.
 
 import { getTranslation } from './i18n.js';
 import { loadStyle } from './vendor-loader.js';
 
-const styleReady = loadStyle('src/css/surface-dialog.css').catch(() => {});
+const styleReady = loadStyle(new URL('../css/shot-details.css', import.meta.url).href).catch(() => {});
 
 function rowElements(rows) {
     return rows.flatMap(({ label, value, translate }) => {
@@ -21,16 +21,20 @@ export async function openShotDetails(title, rows, laterRows = null) {
     const opener = document.activeElement;
     await styleReady;
     const dialog = document.createElement('dialog');
-    dialog.className = 'surface-dialog surface-dialog-compact';
+    dialog.className = 'shot-details-dialog';
     dialog.setAttribute('aria-labelledby', 'shot-details-title');
     dialog.innerHTML = `
-        <div class="surface-dialog-header">
-            <h2 id="shot-details-title" class="surface-dialog-title"></h2>
-            <button type="button" class="surface-dialog-close"><span aria-hidden="true">×</span><span data-label></span></button>
-        </div>
-        <dl class="shot-details-list"></dl>`;
-    dialog.querySelector('.surface-dialog-title').textContent = title;
-    dialog.querySelector('[data-label]').textContent = getTranslation('Close');
+        <div class="shot-details-card">
+            <div class="shot-details-header">
+                <h2 id="shot-details-title" class="shot-details-title"></h2>
+                <button type="button" class="shot-details-close"><span aria-hidden="true">×</span><span data-label></span></button>
+            </div>
+            <dl class="shot-details-list"></dl>
+        </div>`;
+    dialog.querySelector('.shot-details-title').textContent = title;
+    const closeLabel = getTranslation('Close');
+    dialog.querySelector('[data-label]').textContent = closeLabel;
+    dialog.querySelector('.shot-details-close').setAttribute('aria-label', closeLabel);
     const list = dialog.querySelector('.shot-details-list');
     const paint = all => list.replaceChildren(...(all.length ? rowElements(all) : rowElements([{ label: '', value: getTranslation('No details recorded for this shot.') }])));
     paint(rows);
@@ -42,11 +46,11 @@ export async function openShotDetails(title, rows, laterRows = null) {
         if (opener?.isConnected) opener.focus?.();
     };
     dialog.addEventListener('close', close);
-    dialog.querySelector('.surface-dialog-close').addEventListener('click', close);
+    dialog.querySelector('.shot-details-close').addEventListener('click', close);
     dialog.addEventListener('click', event => { if (event.target === dialog) close(); });
     document.body.appendChild(dialog);
     dialog.showModal();
-    dialog.querySelector('.surface-dialog-close').focus();
+    dialog.querySelector('.shot-details-close').focus();
 
     laterRows?.then(extra => { if (dialog.isConnected && extra?.length) paint([...rows, ...extra]); }).catch(() => {});
     return dialog;

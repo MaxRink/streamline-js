@@ -3092,7 +3092,6 @@ export function probePluginManagement() {
     if (pluginManagementProbe && Date.now() - pluginManagementProbeAt < PLUGIN_MANAGEMENT_PROBE_TTL_MS) {
         return pluginManagementProbe;
     }
-    pluginManagementProbeAt = Date.now();
     const probe = getPlugins()
         .then(plugins => {
             const target = pluginManagementProbeTarget(plugins);
@@ -3105,7 +3104,8 @@ export function probePluginManagement() {
         })
         .catch(() => null)
         .then(status => {
-            if (!Number.isInteger(status) && pluginManagementProbe === probe) pluginManagementProbe = null;
+            if (Number.isInteger(status)) pluginManagementProbeAt = Date.now();
+            else if (pluginManagementProbe === probe) pluginManagementProbe = null;
             return status;
         });
     pluginManagementProbe = probe;

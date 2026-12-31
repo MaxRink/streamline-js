@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { shotDetailRows, pickDialInRecommendation, dialInRecommendationRows, E64_PLUGIN_ID } from '../src/modules/shot-details.js';
+
+const historySrc = readFileSync(new URL('../src/modules/history.js', import.meta.url), 'utf8');
+const apiSrc = readFileSync(new URL('../src/modules/api.js', import.meta.url), 'utf8');
 
 const shot = context => ({ id: 's1', workflow: { context } });
 
@@ -81,4 +85,81 @@ test('shot details: the advice the shot was brewed with, from the workflow snaps
     assert.deepEqual(shotDetailRows(shot({ extras: { 'assisted-dialin.reaplugin': { recommendation: { afterShotId: 's0', ...stored } } } })), [
         { label: 'Advice before this shot', value: stored.message },
     ]);
+});
+
+function liftOpenCurrentShotDetails() {
+    const start = historySrc.indexOf('async function openCurrentShotDetails()');
+    const end = historySrc.indexOf('\nfunction setupHistoryLongPress()', start);
+    assert.ok(start > 0 && end > start, 'openCurrentShotDetails found');
+    return historySrc.slice(start, end)
+        .replace(/const \{ openShotDetails \} = await import\('\.\/shot-details-dialog\.js'\);/, '');
+}
+
+async function runOpenCurrentShotDetails({ shots, currentShotIndex, dialInAvailable, recommendationBody }) {
+    const calls = { dialIn: [], opened: [], toasts: [] };
+    const fn = new Function(
+        'shots', 'currentShotIndex', 'dialInAvailable', 'getDialInRecommendation',
+        'shotDetailRows', 'pickDialInRecommendation', 'dialInRecommendationRows',
+        'openShotDetails', 'showToast', 'getTranslation',
+        `${liftOpenCurrentShotDetails()}\nreturn openCurrentShotDetails;`,
+    );
+    const run = fn(
+        shots, currentShotIndex, dialInAvailable,
+        async id => { calls.dialIn.push(id); return recommendationBody; },
+        shotDetailRows, pickDialInRecommendation, dialInRecommendationRows,
+        async (title, rows, laterRows) => { calls.opened.push({ title, rows, laterRows }); },
+        (...args) => calls.toasts.push(args),
+        key => key,
+    );
+    await run();
+    return calls;
+}
+
+test('shot details: the menu entry and the DYE2-off tap both open it', () => {
+    const menuAt = historySrc.indexOf("label: getTranslation('Shot details')");
+    assert.ok(menuAt > 0, 'Shot details is in the history long-press menu');
+    assert.match(historySrc.slice(menuAt, menuAt + 220), /openCurrentShotDetails\(\)/);
+    assert.match(historySrc, /isDye2Enabled\(\) \? openShotInDye2\(\) : openCurrentShotDetails\(\)/);
+});
+
+test('shot details: opens with the recorded rows and adds the dial-in answer when the plugin is loaded', async () => {
+    const s = { id: 's1', workflow: { context: { coffeeName: 'Red Brick', grinderSetting: '12' } } };
+    const calls = await runOpenCurrentShotDetails({
+        shots: [s], currentShotIndex: 0, dialInAvailable: true,
+        recommendationBody: { shotId: 's1', recommendation: stored },
+    });
+    assert.deepEqual(calls.dialIn, ['s1']);
+    assert.equal(calls.opened.length, 1);
+    assert.equal(calls.opened[0].title, 'Shot details');
+    assert.deepEqual(calls.opened[0].rows, [
+        { label: 'Coffee', value: 'Red Brick' },
+        { label: 'Grind setting', value: '12' },
+    ]);
+    assert.deepEqual(await calls.opened[0].laterRows, dialInRecommendationRows(stored));
+
+    const withoutPlugin = await runOpenCurrentShotDetails({
+        shots: [s], currentShotIndex: 0, dialInAvailable: false, recommendationBody: null,
+    });
+    assert.deepEqual(withoutPlugin.dialIn, [], 'no request when the plugin is not loaded');
+    assert.equal(withoutPlugin.opened[0].laterRows, null);
+});
+
+test('shot details: no shot on screen says so instead of opening an empty dialog', async () => {
+    const calls = await runOpenCurrentShotDetails({ shots: [], currentShotIndex: -1, dialInAvailable: false });
+    assert.equal(calls.opened.length, 0);
+    assert.deepEqual(calls.toasts, [['No shot selected', 2400, 'warning']]);
+});
+
+test('dial-in recommendation request: shotId query, 404 or network failure adds nothing', async () => {
+    const pick = apiSrc.match(/export async function getDialInRecommendation\(shotId\) \{[\s\S]*?\n\}/);
+    assert.ok(pick, 'getDialInRecommendation found in api.js');
+    const make = fetch => new Function('fetch', 'API_BASE_URL', 'logger', `${pick[0].replace('export ', '')}; return getDialInRecommendation;`)(
+        fetch, 'http://decaid/api/v1', { debug() {} },
+    );
+    const seen = [];
+    const ok = make(async url => { seen.push(url); return { ok: true, json: async () => ({ shotId: 's/1', recommendation: stored }) }; });
+    assert.deepEqual(await ok('s/1'), { shotId: 's/1', recommendation: stored });
+    assert.deepEqual(seen, ['http://decaid/api/v1/plugins/assisted-dialin.reaplugin/recommendations?shotId=s%2F1']);
+    assert.equal(await make(async () => ({ ok: false, status: 404 }))('s/1'), null);
+    assert.equal(await make(async () => { throw new Error('offline'); })('s/1'), null);
 });

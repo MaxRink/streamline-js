@@ -505,12 +505,19 @@ export async function applyPluginStepAsync(field, by) {
     return applyPluginSetAsync(field, current + by);
 }
 
-export function updateGrindValue(newValue) {
-    workflowGrind = newValue;
+// Stepping the tile takes the stepped number as the workflow grind at once,
+// before the debounced write runs, so a snapshot arriving during the debounce
+// cannot repaint the grinder's reading over the user's new value.
+function holdSteppedGrind(value) {
+    workflowGrind = value;
     document.getElementById('grind-value')?.style.removeProperty('font-size');
     document.getElementById('grind-value')?.removeAttribute('data-reading-only');
     showGrindSource(false);
     showGrindStepper(false);
+}
+
+export function updateGrindValue(newValue) {
+    holdSteppedGrind(newValue);
     const workflowUpdate = {
         context: {
             grinderSetting: parseFloat(newValue).toFixed(2)
@@ -3120,7 +3127,7 @@ export function initUI(callbacks) {
     // writes them); without one the tile keeps its 0 floor and no ceiling.
     setupValueAdjuster('grind-minus', 'grind-plus', 'grind-value', grindStepNow,
         () => workflowGrinderRange.min,
-        formatGrind, updateGrindValue, undefined, () => workflowGrinderRange.max, Number);
+        formatGrind, updateGrindValue, holdSteppedGrind, () => workflowGrinderRange.max, Number);
     setupValueAdjuster('flush-minus', 'flush-plus', 'flush-value', 1, 0, (val) => `${val}s`, (val) => {
         updateFlushValue(val);
         updateFlushDisplay(val);
